@@ -1,5 +1,4 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { serverConfig as config } from '@/firestarter.config'
 
 // CORS headers for API access
 export async function OPTIONS() {
@@ -8,7 +7,7 @@ export async function OPTIONS() {
     headers: {
       'Access-Control-Allow-Origin': '*',
       'Access-Control-Allow-Methods': 'POST, OPTIONS',
-      'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Use-Groq, X-Use-OpenAI',
+      'Access-Control-Allow-Headers': 'Content-Type, Authorization',
       'Access-Control-Max-Age': '86400',
     },
   })
@@ -19,182 +18,6 @@ export async function POST(request: NextRequest) {
   try {
     const body = await request.json()
     const { messages, model, stream = false } = body
-    
-    // Check if this is a Groq API request
-    const useGroq = request.headers.get('X-Use-Groq') === 'true'
-    const useOpenAI = request.headers.get('X-Use-OpenAI') === 'true'
-    
-    if (useGroq) {
-      // Handle Groq API request
-      const groqApiKey = process.env.GROQ_API_KEY
-      
-      if (!groqApiKey) {
-        return NextResponse.json(
-          { 
-            error: {
-              message: 'Groq API key not configured',
-              type: 'server_error',
-              code: 500
-            }
-          },
-          { status: 500 }
-        )
-      }
-      
-      // Forward request to Groq API
-      const groqResponse = await fetch('https://api.groq.com/openai/v1/chat/completions', {
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${groqApiKey}`,
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-          messages,
-          model,
-          stream,
-          temperature: body.temperature || config.ai.temperature,
-          max_tokens: body.max_tokens || 2000 // Keep higher default for OpenAI-compatible endpoint
-        })
-      })
-      
-      if (!groqResponse.ok) {
-        const errorData = await groqResponse.json()
-        throw new Error(errorData.error?.message || 'Groq API error')
-      }
-      
-      const groqData = await groqResponse.json()
-      
-      return NextResponse.json(groqData, {
-        headers: {
-          'Access-Control-Allow-Origin': '*',
-          'Access-Control-Allow-Methods': 'POST, OPTIONS',
-          'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Use-Groq, X-Use-OpenAI',
-        }
-      })
-    }
-    
-    if (useOpenAI) {
-      // Handle OpenAI API request with follow-up questions
-      const openaiApiKey = process.env.OPENAI_API_KEY
-      
-      if (!openaiApiKey) {
-        return NextResponse.json(
-          { 
-            error: {
-              message: 'OpenAI API key not configured',
-              type: 'server_error',
-              code: 500
-            }
-          },
-          { status: 500 }
-        )
-      }
-      
-      // First, get the main response
-      // Handle streaming differently
-      if (stream) {
-        const openaiResponse = await fetch('https://api.openai.com/v1/chat/completions', {
-          method: 'POST',
-          headers: {
-            'Authorization': `Bearer ${openaiApiKey}`,
-            'Content-Type': 'application/json'
-          },
-          body: JSON.stringify({
-            messages,
-            model,
-            stream: true,
-            temperature: body.temperature || config.ai.temperature,
-            max_tokens: body.max_tokens || 2000
-          })
-        })
-        
-        if (!openaiResponse.ok) {
-          const errorData = await openaiResponse.json()
-          throw new Error(errorData.error?.message || 'OpenAI API error')
-        }
-        
-        // Return the streaming response directly
-        return new Response(openaiResponse.body, {
-          headers: {
-            'Content-Type': 'text/event-stream',
-            'Cache-Control': 'no-cache',
-            'Connection': 'keep-alive',
-            'Access-Control-Allow-Origin': '*',
-          }
-        })
-      }
-      
-      // Non-streaming response
-      const openaiResponse = await fetch('https://api.openai.com/v1/chat/completions', {
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${openaiApiKey}`,
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-          messages,
-          model,
-          stream: false,
-          temperature: body.temperature || config.ai.temperature,
-          max_tokens: body.max_tokens || 2000
-        })
-      })
-      
-      if (!openaiResponse.ok) {
-        const errorData = await openaiResponse.json()
-        throw new Error(errorData.error?.message || 'OpenAI API error')
-      }
-      
-      const openaiData = await openaiResponse.json()
-      
-      // Generate follow-up questions
-      const lastUserMessage = messages.filter((m: { role: string }) => m.role === 'user').pop()
-      const assistantResponse = openaiData.choices[0].message.content
-      
-      const followUpResponse = await fetch('https://api.openai.com/v1/chat/completions', {
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${openaiApiKey}`,
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-          messages: [
-            {
-              role: 'system',
-              content: 'Generate 3 relevant follow-up questions based on the query and answer. Return only the questions, one per line, no numbering or bullets.'
-            },
-            {
-              role: 'user',
-              content: `Original query: "${lastUserMessage?.content}"\n\nAnswer summary: ${assistantResponse.slice(0, 1000)}...\n\nGenerate 3 follow-up questions that explore different aspects or dig deeper into the topic.`
-            }
-          ],
-          model: 'gpt-4o-mini',
-          temperature: 0.8, // Higher temperature for more diverse follow-up questions
-          max_tokens: 200 // Limited tokens for concise follow-up questions
-        })
-      })
-      
-      if (followUpResponse.ok) {
-        const followUpData = await followUpResponse.json()
-        const followUpText = followUpData.choices[0].message.content
-        const followUpQuestions = followUpText
-          .split('\n')
-          .map((q: string) => q.trim())
-          .filter((q: string) => q.length > 0)
-          .slice(0, 3)
-        
-        // Add follow-up questions to the response
-        openaiData.follow_up_questions = followUpQuestions
-      }
-      
-      return NextResponse.json(openaiData, {
-        headers: {
-          'Access-Control-Allow-Origin': '*',
-          'Access-Control-Allow-Methods': 'POST, OPTIONS',
-          'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Use-Groq, X-Use-OpenAI',
-        }
-      })
-    }
     
     // Original Firecrawl namespace logic
     let namespace = ''
@@ -383,7 +206,7 @@ export async function POST(request: NextRequest) {
         headers: {
           'Access-Control-Allow-Origin': '*',
           'Access-Control-Allow-Methods': 'POST, OPTIONS',
-          'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Use-Groq, X-Use-OpenAI',
+          'Access-Control-Allow-Headers': 'Content-Type, Authorization',
         }
       }
     )

@@ -136,6 +136,26 @@ export async function POST(request: NextRequest) {
       documents = []
     }
     
+    // Check if we have any AI provider configured
+    try {
+      const model = getModel()
+      if (!model) {
+        throw new Error('No AI model available')
+      }
+    } catch {
+      const answer = 'AI service is not configured. Please set GROQ_API_KEY, OPENAI_API_KEY, or ANTHROPIC_API_KEY in your environment variables.'
+      if (stream) {
+        // Clients that asked for a stream only read AI SDK text lines, not JSON
+        return new Response(`0:${JSON.stringify(answer)}\n`, {
+          headers: { 'Content-Type': 'text/plain; charset=utf-8' }
+        })
+      }
+      return new Response(
+        JSON.stringify({ answer, sources: [] }), 
+        { headers: { 'Content-Type': 'application/json' } }
+      )
+    }
+    
     // Check if we have any data for this namespace
     if (documents.length === 0) {
       
@@ -160,20 +180,6 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // Check if we have any AI provider configured
-    try {
-      const model = getModel()
-      if (!model) {
-        throw new Error('No AI model available')
-      }
-    } catch {
-      const answer = 'AI service is not configured. Please set GROQ_API_KEY, OPENAI_API_KEY, or ANTHROPIC_API_KEY in your environment variables.'
-      return new Response(
-        JSON.stringify({ answer, sources: [] }), 
-        { headers: { 'Content-Type': 'application/json' } }
-      )
-    }
-    
     // Transform Upstash search results to expected format
     interface TransformedDocument {
       content: string
