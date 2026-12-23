@@ -20,19 +20,6 @@ const AI_PROVIDERS = {
   },
 }
 
-// Get the active AI provider
-function getAIModel() {
-  // Only check on server side
-  if (typeof window !== 'undefined') {
-    return null
-  }
-  // Priority: OpenAI (GPT-4o) > Anthropic (Claude 3.5 Sonnet) > Groq
-  if (AI_PROVIDERS.openai.enabled) return AI_PROVIDERS.openai.model
-  if (AI_PROVIDERS.anthropic.enabled) return AI_PROVIDERS.anthropic.model
-  if (AI_PROVIDERS.groq.enabled) return AI_PROVIDERS.groq.model
-  throw new Error('No AI provider configured. Please set OPENAI_API_KEY, ANTHROPIC_API_KEY, or GROQ_API_KEY')
-}
-
 // Rate limiter factory
 function createRateLimiter(identifier: string, requests = 50, window = '1 d') {
   if (typeof window !== 'undefined') {
@@ -63,7 +50,6 @@ const config = {
   },
 
   ai: {
-    model: getAIModel(),
     temperature: 0.7,
     maxTokens: 800,
     systemPrompt: `You are a friendly assistant. If a user greets you or engages in small talk, respond politely without referencing the website. For questions about the website, answer using ONLY the provided context below. Do not use any other knowledge. If the context isn't sufficient to answer, say so explicitly.`,
@@ -120,7 +106,7 @@ export const clientConfig = {
   features: config.features,
 }
 
-// Server-only config (includes AI model)
+// Server-only config
 export const serverConfig = config
 
 // Default export for backward compatibility

@@ -20,7 +20,7 @@ Instantly create a knowledgeable AI chatbot for any website. Firestarter crawls 
 
 ### Required API Keys
 
-You need a key from Firecrawl, Upstash, and at least one LLM provider.
+You need a key from Firecrawl, Upstash, and at least one LLM provider. The app builds and runs without an LLM provider key, but chat replies that the AI service is not configured until you add one.
 
 | Service          | Purpose                               | Get Key                                      |
 | ---------------- | ------------------------------------- | -------------------------------------------- |
@@ -155,7 +155,7 @@ ANTHROPIC_API_KEY=sk-ant-...
 # GROQ_API_KEY=gsk_...
 ```
 
-This provider selection logic is controlled in [`firestarter.config.ts`](firestarter.config.ts). You can modify the `getAIModel` function if you want to implement a different selection strategy.
+This provider selection logic is controlled in [`app/api/firestarter/query/route.ts`](app/api/firestarter/query/route.ts). You can modify the `getModel` function if you want to implement a different selection strategy.
 
 ## Our Open Source Philosophy
 
